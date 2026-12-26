@@ -6,6 +6,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -24,21 +25,40 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
 
-# Vercel reserves TZ, so APP_TZ is checked first
-TZ = os.environ.get("APP_TZ") or os.environ.get("TZ") or "Asia/Kolkata"
+DEFAULT_TZ = "Asia/Kolkata"
+
+
+def _pick_tz():
+    """First usable zone of APP_TZ, TZ. Serverless hosts set TZ to ":UTC", which isn't a zone name."""
+    for var in ("APP_TZ", "TZ"):
+        name = os.environ.get(var, "").strip()
+        if not name:
+            continue
+        try:
+            ZoneInfo(name)
+            return name
+        except Exception:       # unknown zone, bad path, unreadable data: never stop the app from loading
+            log.warning("Ignoring %s=%r: not a valid time zone", var, name)
+    return DEFAULT_TZ
+
+
+TZ = _pick_tz()
 MANUAL_COOLDOWN = int(os.environ.get("MANUAL_SYNC_COOLDOWN", "120"))
 SETTINGS_PASSWORD = os.environ.get("SETTINGS_PASSWORD", "")
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
 # Serverless (Vercel): no background threads or scheduler. Syncs run inside the request that asks for
 # them, and the daily sync comes from Vercel Cron calling /api/cron/sync.
-SERVERLESS = os.environ.get("VERCEL") == "1" or os.environ.get("SERVERLESS", "").lower() in ("1", "true", "yes")
+ON_VERCEL = os.environ.get("VERCEL") == "1"
+SERVERLESS = ON_VERCEL or os.environ.get("SERVERLESS", "").lower() in ("1", "true", "yes")
 VERCEL_CRON = os.environ.get("VERCEL_CRON", "30 0 * * *")    # keep in step with vercel.json (UTC)
 STATIC = Path(__file__).parent / "static"
 _vf = Path(__file__).parent.parent / "VERSION"
 VERSION = _vf.read_text().strip() if _vf.exists() else "dev"
 
-scheduler = BackgroundScheduler(timezone=TZ)
+scheduler = None if SERVERLESS else BackgroundScheduler(timezone=TZ)
+# Vercel's disk is read-only, so the SQLite fallback can't work there
+NO_DATABASE = ON_VERCEL and not db.IS_PG
 _last_manual = 0.0
 _cfg_lock = threading.Lock()          # serialise settings edits
 
@@ -116,6 +136,10 @@ async def site_password(request: Request, call_next):
         given = _basic_password(request)
         if given is None or not _pw_ok(given, SITE_PASSWORD, SETTINGS_PASSWORD):
             return JSONResponse({"detail": "Password required"}, status_code=401, headers={"WWW-Authenticate": REALM})
+    if NO_DATABASE and path != "/health" and not path.startswith("/static/"):
+        if path in ("/", "/settings"):
+            return Response(NO_DB_PAGE, media_type="text/html", status_code=503)
+        return JSONResponse({"detail": NO_DB_MESSAGE}, status_code=503)
     return await call_next(request)
 
 
@@ -617,6 +641,18 @@ def put_theme(body: ThemeIn):
 def index():
     return FileResponse(STATIC / "index.html")
 
+
+NO_DB_MESSAGE = ("No database connected. In Vercel, connect Neon (Postgres) under Storage so DATABASE_URL is set, "
+                 "then redeploy.")
+NO_DB_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a database · Cashback Finder</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f0d17;color:#eeecf5;font:15px/1.5 system-ui,sans-serif">
+<div style="max-width:480px;padding:28px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.04)">
+<h2 style="margin-top:0">Connect a database</h2>
+<p>The app is running, but it has no Postgres database to keep its data in.</p>
+<ol><li>In Vercel, open the project → <b>Storage → Create → Neon (Postgres)</b> and connect it to this project.</li>
+<li>Check that <code>DATABASE_URL</code> now appears under <b>Settings → Environment Variables</b>. It should start with <code>postgres://</code> or <code>postgresql://</code>.</li>
+<li>Redeploy, then open this page again.</li></ol></div></body>"""
 
 LOCKED_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings locked · Cashback Finder</title>

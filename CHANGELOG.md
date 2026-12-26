@@ -3,6 +3,12 @@
 Versioning: `X.0.0` user-defined builds · `0.x.0` major features · `0.0.x` bug fixes and patches.
 The current version lives in `VERSION`; bump it together with `pyproject.toml`, the image tag in `docker-compose.yml`, and the git tag.
 
+## 0.6.1 — 2026-12-26
+- Fixed: every page returned a 500 error on hosts that set `TZ` to `:UTC` (such as Vercel). An invalid `APP_TZ` or `TZ` is now ignored
+  and the app falls back to `Asia/Kolkata`.
+- The background scheduler is no longer created on serverless hosts, where it isn't used.
+- On Vercel without a database, the app now says how to connect one instead of failing.
+
 ## 0.6.0 — 2026-12-26
 - **Deploys on Vercel**: Postgres support (`DATABASE_URL` / `POSTGRES_URL`, e.g. Neon), daily sync through
   Vercel Cron (`/api/cron/sync` with `CRON_SECRET`), syncs that run inside the request on serverless hosts,

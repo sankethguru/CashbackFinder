@@ -1,6 +1,6 @@
 [project]
 name = "cashback-finder"
-version = "0.6.0"
+version = "0.6.1"
 description = "Self-hosted credit card cashback search over community spreadsheets"
 requires-python = ">=3.12"
 # Keep in step with requirements.txt (used by the Docker image)

@@ -2,7 +2,7 @@
 services:
   cashback-finder:
     build: .
-    image: cashback-finder:0.6.0
+    image: cashback-finder:0.6.1
     container_name: cashback-finder
     restart: unless-stopped
     ports:
