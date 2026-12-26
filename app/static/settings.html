@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0d17">
+<title>Settings · Cashback Finder</title>
+<link rel="icon" href="static/cards/sbi-cashback.webp">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="layer" data-key="static/cards/sbi-cashback.webp|static/cards/phonepe-black.webp">
+    <div class="face a"><img src="static/cards/sbi-cashback.webp" alt=""></div>
+    <div class="face b"><img src="static/cards/phonepe-black.webp" alt=""></div>
+  </div>
+</div>
+
+<div class="wrap" style="max-width: 880px">
+  <div class="shead">
+    <div>
+      <a class="back" href="./">← Back to search</a>
+      <h1 style="margin-top:8px"><span>Settings</span></h1>
+      <div class="sub">Data sources, columns, cards and schedule <span class="ver" id="ver"></span></div>
+    </div>
+    <div class="sync"><span id="syncinfo">Loading…</span><button class="btn" id="syncbtn">Sync now</button></div>
+  </div>
+
+  <!-- ================================================================ sources -->
+  <section class="panel glass">
+    <h3>Data sources</h3>
+    <p class="lead">Every source that's switched on is read on each sync and combined. Use the community sheet for the SBI cards, and add your own sheets or files for other cards.</p>
+    <div id="srclist"></div>
+    <div class="actions">
+      <button class="btn" id="addlinkbtn">+ Add Google Sheet link</button>
+      <button class="btn" id="addfilebtn">+ Upload Excel / CSV</button>
+    </div>
+
+    <div class="subform" id="addlink" hidden>
+      <h4>Add a Google Sheet link</h4>
+      <label class="f" for="al-url">Link <small>(shared as “Anyone with the link can view”, or published to the web)</small></label>
+      <input class="t" id="al-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/…/edit" spellcheck="false">
+      <div class="row2">
+        <div><label class="f" for="al-name">Name <small>(optional)</small></label><input class="t" id="al-name" placeholder="e.g. My HDFC tracker"></div>
+        <div><label class="f" for="al-card">Card <small>(if the sheet is for one card)</small></label><input class="t" id="al-card" list="cardlist" placeholder="Tab names are used otherwise"></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="al-check">Check link</button>
+        <button class="btn primary" id="al-add">Add source</button>
+        <button class="linkish" data-cancel="addlink">Cancel</button>
+      </div>
+      <div id="al-result"></div>
+    </div>
+
+    <div class="subform" id="addfile" hidden>
+      <h4>Upload an Excel or CSV file</h4>
+      <label class="drop" id="drop" for="file" style="margin-top:12px">
+        <div><b>Drop an .xlsx or .csv file here</b> or click to choose</div>
+        <div class="help">Any layout: you'll confirm which column is which after uploading.</div>
+        <div class="chosen" id="chosen" hidden></div>
+      </label>
+      <input type="file" id="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <div class="row2">
+        <div><label class="f" for="af-name">Name <small>(optional)</small></label><input class="t" id="af-name" placeholder="Defaults to the file name"></div>
+        <div><label class="f" for="af-card">Card <small>(if the file is for one card)</small></label><input class="t" id="af-card" list="cardlist" placeholder="e.g. HDFC Swiggy"></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="af-upload" disabled>Upload &amp; add</button>
+        <button class="linkish" id="template">Download a CSV template</button>
+        <button class="linkish" data-cancel="addfile">Cancel</button>
+      </div>
+      <div id="af-result"></div>
+    </div>
+    <input type="file" id="replacefile" accept=".xlsx,.csv" hidden>
+    <datalist id="cardlist"></datalist>
+  </section>
+
+  <!-- ================================================================ columns -->
+  <section class="panel glass" id="mapper" hidden>
+    <div class="tblhead"><h3 id="mp-title">Columns</h3><button class="linkish" id="mp-close">Close</button></div>
+    <p class="lead">Each tab's columns were matched automatically. Fix anything that's wrong and press Save. Your choice is reused on every sync, and you'll get a warning if the sheet's columns change later.</p>
+    <div id="mp-body"></div>
+  </section>
+
+  <!-- ================================================================ cards -->
+  <section class="panel glass">
+    <h3>Cards</h3>
+    <p class="lead">Name each card as you want it shown. “Other names” are how it may appear in sheets: tab names, a CSV's card, or values in a Card column. Click a card to upload its image (PNG/JPG/WebP; landscape images are turned upright).</p>
+    <div class="cardgrid" id="cardgrid"></div>
+    <div id="unknown"></div>
+    <input type="file" id="cardimg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  </section>
+
+  <!-- ================================================================ theme -->
+  <section class="panel glass" id="themepanel">
+    <h3>Theme</h3>
+    <p class="lead">The page's colours and the faint cards in the background follow your cards. Changes preview live on this page; press Save to keep them.</p>
+    <label class="f">Background cards</label>
+    <div class="seg glass" id="th-art">
+      <button data-v="auto">Auto: your first cards</button><button data-v="chosen">Choose cards</button><button data-v="none">None</button>
+    </div>
+    <div class="cchips left" id="th-cards" hidden></div>
+    <label class="f">Colours</label>
+    <div class="seg glass" id="th-color">
+      <button data-v="cards">Follow the cards</button><button data-v="fixed">One fixed colour</button>
+    </div>
+    <span id="th-fixedwrap" hidden><input type="color" id="th-fixed" class="colorin" aria-label="Fixed colour"></span>
+    <div style="margin-top:16px"><label class="switch"><input type="checkbox" id="th-follow"> Switch to the card you filter by on the search page</label></div>
+    <label class="f">Preview a card filter</label>
+    <div class="cchips left" id="th-preview"></div>
+    <div class="actions">
+      <button class="btn primary" id="th-save">Save theme</button>
+      <button class="btn" id="th-reset">Reset to default</button>
+      <span class="help" id="th-hint"></span>
+    </div>
+  </section>
+
+  <!-- ================================================================ schedule -->
+  <section class="panel glass">
+    <h3>Sync schedule</h3>
+    <p class="lead">When the app re-reads every source. “What's new” compares each sync with the one before.</p>
+    <label class="switch"><input type="checkbox" id="enabled"> Sync automatically every day</label>
+    <div class="row2" style="max-width: 460px">
+      <div><label class="f" for="time">At</label><input class="t" id="time" type="time" step="300"></div>
+      <div><label class="f">Next sync</label><div id="nextsync" style="padding: 11px 0">—</div></div>
+    </div>
+    <div class="help" id="tzline"></div>
+    <div class="actions"><button class="btn primary" id="saveschedule">Save schedule</button></div>
+  </section>
+
+  <!-- ================================================================ history -->
+  <section class="panel glass">
+    <h3>Sync history</h3>
+    <p class="lead">The last 15 syncs.</p>
+    <table class="hist"><thead><tr><th>When</th><th class="hide-sm">Trigger</th><th>Status</th><th>Details</th></tr></thead><tbody id="hist"></tbody></table>
+  </section>
+
+  <p class="help" id="pwline" style="margin-top:18px"></p>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="static/common.js"></script>
+<script src="static/theme.js"></script>
+<script>
+let themeDirty = false, previewCard = "";
+let S = null, poll = null, chosenFile = null, mapSrc = null, mapData = null, replaceFor = null, imgFor = null;
+
+const FIELD_LABELS = {
+  merchant: "Merchant", statement_name: "Statement name", cashback: "Cashback %", card: "Card",
+  contributor: "Contributor", reported_on: "Date reported", last_tried: "Last tried",
+  comments: "Comments", extra: "Show as extra info", ignore: "Ignore",
+};
+const KEYS = ["merchant", "statement_name", "cashback", "card", "contributor", "reported_on", "last_tried", "comments"];
+const ICON_LINK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
+const ICON_FILE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg>`;
+
+function toast(msg, bad = false) {
+  const t = $("#toast"); t.textContent = msg; t.classList.toggle("bad", bad); t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4500);
+}
+const jsonOpts = (method, body) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+// ---------------------------------------------------------------- render overview
+function render(s) {
+  S = s;
+  setCards(s.cards);
+  $("#ver").textContent = "· v" + s.version;
+  renderSources(); renderCards(); renderSchedule(); renderHistory();
+  if (!themeDirty) renderTheme(s.theme);
+  Theme.init(themeDirty ? themeForm() : s.theme, s.cards.filter(c => c.rows).map(c => c.name));
+  Theme.apply(previewCard);
+  $("#cardlist").innerHTML = s.cards.map(c => `<option value="${esc(c.name)}">`).join("");
+  $("#pwline").textContent = s.password_protected ? "This page is protected by SETTINGS_PASSWORD." :
+    "Tip: set SETTINGS_PASSWORD in the compose file to password-protect this page.";
+  $("#syncinfo").textContent = s.syncing ? "Syncing…" : (s.history[0] ? `Last sync ${ago(s.history[0].started_at)}` : "");
+  $("#syncbtn").disabled = s.syncing;
+  if (s.syncing) watch();
+}
+
+function renderSources() {
+  const last = S.history.find(h => h.status !== "running");
+  $("#srclist").innerHTML = S.sources.map(s => {
+    const what = s.kind === "link"
+      ? `${s.is_default_link ? "Community sheet · " : ""}${esc(s.url)}`
+      : `${esc(s.file.filename)} · ${fmtSize(s.file.size)} · uploaded ${esc(fmtWhen(s.file.uploaded_at))}`;
+    const fmt = s.kind === "link" ? "link" : s.file.format;
+    const mapped = s.mapped_tables.length ? ` · custom columns: ${esc(s.mapped_tables.join(", "))}` : "";
+    return `<div class="src ${s.enabled ? "" : "off"}" data-sid="${s.id}">
+      <span class="ico ${s.kind}">${s.kind === "link" ? ICON_LINK : ICON_FILE}</span>
+      <div class="sinfo"><b>${esc(s.name)}</b><span class="pill">${esc(fmt)}</span>${s.default_card ? `<span class="pill">${esc(s.default_card)}</span>` : ""}
+        <div class="fmeta">${what}</div>
+        <div class="fmeta">${s.enabled ? `${s.rows.toLocaleString()} reports in the database` : "Off"}${mapped}</div></div>
+      <label class="switch" title="Use this source"><input type="checkbox" data-toggle="${s.id}" ${s.enabled ? "checked" : ""}></label>
+      <div class="sbtns">
+        <button class="btn" data-cols="${s.id}">Columns</button>
+        <button class="btn" data-edit="${s.id}">Edit</button>
+        ${s.kind === "file" ? `<button class="btn" data-replace="${s.id}">Replace file</button>` : ""}
+        <button class="btn danger" data-del="${s.id}">Remove</button>
+      </div>
+      <div class="subform" data-editform="${s.id}" hidden style="grid-column: 1 / -1"></div>
+    </div>`;
+  }).join("") || `<div class="help">No data sources yet. Add one below.</div>`;
+}
+
+function renderCards() {
+  $("#cardgrid").innerHTML = S.cards.map(c => `
+    <div class="ctile" data-cid="${c.id}">
+      <div class="top">
+        <label class="cimg ${c.image_url ? "" : "noimg"}" data-img="${c.id}" title="Upload card image">${cardFace(c.name)}
+          <span class="ov">${c.image_url ? "Change image" : "Upload image"}</span></label>
+        <div style="min-width:0; flex:1">
+          <input class="t" data-f="name" value="${esc(c.name)}" aria-label="Card name">
+          <div class="meta2" style="margin-top:6px">${c.rows ? `${c.rows.toLocaleString()} reports · ${c.merchants} merchants` : "No reports yet"}</div>
+        </div>
+      </div>
+      <input class="t" data-f="aliases" value="${esc(c.aliases.join(", "))}" placeholder="Other names (comma separated)" aria-label="Other names">
+      <div class="sw" title="Card colours, used by the theme">
+        ${c.palette.map(x => `<span style="background:${esc(x)}"></span>`).join("")}
+        <input type="color" class="colorin" data-color="${c.id}" value="${esc(c.color)}" title="Change the card's main colour">
+        <span class="meta2">${c.color_custom ? `custom colour · <button class="linkish" data-colreset="${c.id}">use image colours</button>` : c.image_palette.length ? "from the image" : "generated"}</span>
+      </div>
+      <div class="actions">
+        <button class="btn" data-savecard="${c.id}">Save</button>
+        ${c.image_url ? `<button class="btn" data-rmimg="${c.id}">Remove image</button>` : ""}
+        ${c.has_original ? `<button class="btn" data-restoreimg="${c.id}">Restore original image</button>` : ""}
+        <button class="btn danger" data-delcard="${c.id}">Delete</button>
+      </div>
+    </div>`).join("") + `
+    <div class="ctile add">
+      <div class="top">
+        <span class="cimg noimg" style="cursor:default"><span class="gen" style="--c:#3b2a6b"><span class="chip"></span><span class="gname2">New card</span></span><span class="ov">+</span></span>
+        <div style="min-width:0; flex:1">
+          <input class="t" id="nc-name" placeholder="Card name, e.g. HDFC Swiggy">
+          <div class="meta2" style="margin-top:6px">Add an image after creating it</div>
+        </div>
+      </div>
+      <input class="t" id="nc-aliases" placeholder="Other names (comma separated)">
+      <div class="actions"><button class="btn primary" id="nc-add">Add card</button></div>
+    </div>`;
+  $("#unknown").innerHTML = S.unknown_cards.length
+    ? `<div class="unknown">Found in your data without a card profile: ${S.unknown_cards.map(n =>
+        `<b>${esc(n)}</b><button class="btn" data-setup="${esc(n)}">Set up</button>`).join(" ")}</div>` : "";
+}
+
+function renderSchedule() {
+  $("#enabled").checked = S.sync_enabled; $("#time").value = S.sync_time; $("#time").disabled = !S.sync_enabled;
+  $("#nextsync").textContent = S.next_sync ? fmtWhen(S.next_sync) : (S.sync_enabled ? "—" : "Off");
+  $("#tzline").textContent = `Times are in ${S.timezone}.` + (S.cron && !/^\d+ \d+ \* \* \*$/.test(S.cron) ? ` Using the SYNC_CRON schedule “${S.cron}” until you save a time here.` : "");
+}
+
+function renderHistory() {
+  $("#hist").innerHTML = S.history.map(h => `<tr>
+      <td>${esc(fmtWhen(h.started_at))}</td><td class="hide-sm">${esc(h.trigger)}</td>
+      <td class="st ${h.status}">${h.status === "ok" ? "OK" : h.status === "running" ? "Running…" : "Failed"}</td>
+      <td>${esc(h.message || "")}</td></tr>`).join("") || `<tr><td colspan="4" class="help">No syncs yet</td></tr>`;
+}
+
+async function load() {
+  try { render(await api("api/settings")); } catch (err) { toast(err.message, true); }
+}
+
+function watch() {
+  if (poll) return;
+  poll = setInterval(async () => {
+    const s = await api("api/settings");
+    render(s);
+    if (!s.syncing) {
+      clearInterval(poll); poll = null;
+      const h = s.history[0];
+      if (h) toast(h.status === "ok" ? "Sync finished: " + h.message : "Sync failed: " + h.message, h.status !== "ok");
+    }
+  }, 1500);
+}
+
+// After a change: show the new overview, and follow the sync it may have started
+async function after(promise, okMsg) {
+  try {
+    const s = await promise;
+    render(s);
+    if (okMsg) toast(okMsg);
+    setTimeout(load, 700);
+    return s;
+  } catch (err) { toast(err.message, true); return null; }
+}
+
+// ---------------------------------------------------------------- inspection summary
+function summaryHTML(ins) {
+  const rows = ins.tables.map(t => {
+    const st = t.skipped ? `<span class="help">${esc(t.skipped)}</span>`
+      : t.error ? `<span style="color:var(--no)">${esc(t.error)}</span>`
+      : `<b>${t.rows}</b> reports → ${Object.entries(t.cards).map(([c, n]) => `${mini(c)} ${esc(c)} (${n})`).join(", ")}`;
+    return `<tr><td>${esc(t.table || "(file)")}</td><td>${st}</td></tr>`;
+  }).join("");
+  const ok = ins.rows > 0;
+  return `<div class="result ${ok ? "ok" : "bad"}">${ok ? `✓ ${ins.rows} reports found (${ins.format.toUpperCase()}).` :
+    "Nothing could be read automatically. Add it anyway and map the columns."}
+    <table><tr><th>Tab</th><th>Result</th></tr>${rows}</table></div>`;
+}
+
+// ---------------------------------------------------------------- add link
+$("#addlinkbtn").onclick = () => { $("#addlink").hidden = false; $("#addfile").hidden = true; $("#al-url").focus(); };
+$("#addfilebtn").onclick = () => { $("#addfile").hidden = false; $("#addlink").hidden = true; };
+$$("[data-cancel]").forEach(b => b.onclick = () => { $("#" + b.dataset.cancel).hidden = true; });
+
+$("#al-check").onclick = async () => {
+  const b = $("#al-check"); b.disabled = true; b.textContent = "Checking…"; $("#al-result").innerHTML = "";
+  try {
+    const ins = await api("api/sources/inspect-link", jsonOpts("POST", { url: $("#al-url").value, default_card: $("#al-card").value }));
+    $("#al-result").innerHTML = summaryHTML(ins);
+  } catch (err) { $("#al-result").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; }
+  b.disabled = false; b.textContent = "Check link";
+};
+
+$("#al-add").onclick = async () => {
+  const b = $("#al-add"); b.disabled = true;
+  try {
+    const s = await api("api/sources/link", jsonOpts("POST", { url: $("#al-url").value, name: $("#al-name").value, default_card: $("#al-card").value }));
+    render(s); $("#addlink").hidden = true; ["#al-url", "#al-name", "#al-card"].forEach(i => $(i).value = ""); $("#al-result").innerHTML = "";
+    const src = s.sources.find(x => x.id === s.source_id);
+    toast(src.enabled ? "Source added. Syncing… Check its columns below." : "Added but switched off: map its columns, then turn it on.");
+    openMapper(s.source_id, s.inspect);
+    setTimeout(load, 700);
+  } catch (err) { $("#al-result").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; }
+  b.disabled = false;
+};
+
+// ---------------------------------------------------------------- upload
+function choose(f) {
+  chosenFile = f || null;
+  $("#chosen").hidden = !f; $("#chosen").textContent = f ? `${f.name} · ${fmtSize(f.size)}` : "";
+  $("#af-upload").disabled = !f; $("#af-result").innerHTML = "";
+}
+$("#file").onchange = e => choose(e.target.files[0]);
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { if (e.dataTransfer.files[0]) choose(e.dataTransfer.files[0]); });
+
+async function uploadFile(file, extra) {
+  const fd = new FormData();
+  fd.append("file", file);
+  Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
+  return api("api/sources/upload", { method: "POST", body: fd });
+}
+
+$("#af-upload").onclick = async () => {
+  if (!chosenFile) return;
+  const b = $("#af-upload"); b.disabled = true; b.textContent = "Uploading…";
+  try {
+    const s = await uploadFile(chosenFile, { name: $("#af-name").value, default_card: $("#af-card").value });
+    render(s); $("#addfile").hidden = true; choose(null); $("#file").value = ""; $("#af-name").value = ""; $("#af-card").value = "";
+    const src = s.sources.find(x => x.id === s.source_id);
+    toast(src.enabled ? "Uploaded and added. Check its columns below." : "Uploaded but switched off: map its columns, then turn it on.");
+    openMapper(s.source_id, s.inspect);
+    setTimeout(load, 700);
+  } catch (err) { $("#af-result").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; }
+  b.textContent = "Upload & add"; b.disabled = !chosenFile;
+};
+
+$("#replacefile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !replaceFor) return;
+  try {
+    const s = await uploadFile(f, { source_id: replaceFor });
+    render(s); toast("File replaced. Syncing…");
+    if (mapSrc === replaceFor) openMapper(replaceFor, s.inspect);
+    setTimeout(load, 700);
+  } catch (err) { toast(err.message, true); }
+};
+
+$("#template").onclick = () => {
+  const csv = "Card,Merchant,Merchant name on statement,Cashback received,Contributor,Date,Comments,Last Tried Date\n" +
+              "HDFC Swiggy,Swiggy,SWIGGY BANGALORE IN,10%,your-name,25-Oct-2026,Food order on the app,\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "cashback-template.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---------------------------------------------------------------- source list actions
+$("#srclist").addEventListener("change", async e => {
+  const t = e.target.closest("[data-toggle]"); if (!t) return;
+  const on = t.checked;
+  const s = await after(api("api/sources/" + t.dataset.toggle, jsonOpts("PUT", { enabled: on })), on ? "Source on. Syncing…" : "Source off. Syncing…");
+  if (!s) t.checked = !on;
+});
+
+$("#srclist").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.cols) return openMapper(b.dataset.cols);
+  if (b.dataset.replace) { replaceFor = b.dataset.replace; return $("#replacefile").click(); }
+  if (b.dataset.del) {
+    const src = S.sources.find(s => s.id === b.dataset.del);
+    if (!confirmInline(b, `Remove “${src.name}”?`)) return;
+    if (mapSrc === src.id) closeMapper();
+    return after(api("api/sources/" + src.id, { method: "DELETE" }), "Source removed");
+  }
+  if (b.dataset.edit) return toggleEdit(b.dataset.edit);
+  if (b.dataset.saveedit) return saveEdit(b.dataset.saveedit);
+  if (b.dataset.canceledit) { $(`[data-editform="${b.dataset.canceledit}"]`).hidden = true; }
+});
+
+// Two-step confirm without a browser dialog: first click arms the button
+function confirmInline(btn, label) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = "Click again to confirm";
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 3000);
+  toast(label + " Click again to confirm.");
+  return false;
+}
+
+function toggleEdit(sid) {
+  const f = $(`[data-editform="${sid}"]`), s = S.sources.find(x => x.id === sid);
+  if (!f.hidden) { f.hidden = true; return; }
+  f.innerHTML = `
+    <div class="row2">
+      <div><label class="f">Name</label><input class="t" data-e="name" value="${esc(s.name)}"></div>
+      <div><label class="f">Card <small>(if it's for one card)</small></label><input class="t" data-e="default_card" list="cardlist" value="${esc(s.default_card || "")}" placeholder="Tab names / Card column otherwise"></div>
+    </div>
+    ${s.kind === "link" ? `<label class="f">Link</label><input class="t" data-e="url" value="${esc(s.url)}">
+      <label class="f">Only import these tabs <small>(optional, comma separated)</small></label><input class="t" data-e="tabs" value="${esc(s.tabs || "")}" placeholder="All tabs with recognisable columns">
+      ${s.is_default_link ? "" : `<div class="help">Community sheet: <button class="linkish" data-e-default="1">use the default link</button></div>`}` : ""}
+    <div class="actions"><button class="btn primary" data-saveedit="${sid}">Save</button><button class="linkish" data-canceledit="${sid}">Cancel</button></div>`;
+  f.hidden = false;
+  const d = f.querySelector("[data-e-default]");
+  if (d) d.onclick = () => { f.querySelector('[data-e="url"]').value = S.default_link; };
+}
+
+function saveEdit(sid) {
+  const f = $(`[data-editform="${sid}"]`), body = {};
+  f.querySelectorAll("[data-e]").forEach(i => body[i.dataset.e] = i.value);
+  return after(api("api/sources/" + sid, jsonOpts("PUT", body)), "Saved");
+}
+
+// ---------------------------------------------------------------- column mapper
+async function openMapper(sid, ins) {
+  mapSrc = sid;
+  const src = S.sources.find(s => s.id === sid);
+  $("#mapper").hidden = false;
+  $("#mp-title").textContent = "Columns · " + (src ? src.name : "");
+  $("#mp-body").innerHTML = `<div class="help">Reading the source…</div>`;
+  $("#mapper").scrollIntoView({ behavior: "smooth", block: "start" });
+  try { mapData = ins || await api(`api/sources/${sid}/inspect`); }
+  catch (err) { $("#mp-body").innerHTML = `<div class="result bad">${esc(err.message)}</div>`; return; }
+  renderMapper();
+}
+function closeMapper() { $("#mapper").hidden = true; mapSrc = null; mapData = null; }
+$("#mp-close").onclick = closeMapper;
+
+function tableState(t, hr) {
+  // Fields shown for a header row: the saved/effective mapping on its own row, else the automatic guess
+  const i = hr - 1;
+  const fields = (t.columns && t.header_row === hr) ? t.columns.map(c => c.field) : (t.auto_by_row[i] || []);
+  return { headers: t.top[i] || [], fields, samples: t.samples_by_row[i] || [] };
+}
+
+function renderMapper() {
+  $("#mp-body").innerHTML = mapData.tables.map((t, ti) => {
+    const name = t.table || "(whole file)";
+    const status = t.skipped ? `<span class="chipst skip">${esc(t.skipped)}</span>`
+      : t.error ? `<span class="chipst bad">Not imported</span>`
+      : `<span class="chipst ok">${t.rows} reports · ${t.saved ? "your mapping" : "automatic"}</span>`;
+    const rowOpts = t.top.map((r, i) => {
+      const preview = r.filter(Boolean).slice(0, 3).join(" · ") || "(empty)";
+      return `<option value="${i + 1}" ${i + 1 === t.header_row ? "selected" : ""}>Row ${i + 1}: ${esc(preview.slice(0, 60))}</option>`;
+    }).join("");
+    return `<div class="tbl" data-ti="${ti}">
+      <div class="tblhead"><b>${mapData.format === "csv" ? "File" : "Tab"}: ${esc(name)}</b>${status}</div>
+      ${t.error && !t.skipped ? `<div class="tblerr">${esc(t.error)}</div>` : ""}
+      <div class="row3">
+        <div><label class="f">Card for these rows <small>(unless a Card column says otherwise)</small></label>
+          <input class="t" data-m="card" list="cardlist" value="${esc(t.card_setting)}" placeholder="${esc(t.default_card || "Choose a card")}"></div>
+        <div><label class="f">Column names are on</label><select class="t" data-m="header_row">${rowOpts}</select></div>
+        <label class="ck"><input type="checkbox" data-m="skip" ${t.skipped === "Skipped in Settings" ? "checked" : ""}> Skip this tab</label>
+      </div>
+      <div data-m="cols"></div>
+      <div class="actions">
+        <button class="btn primary" data-msave="${ti}">Save</button>
+        ${t.saved || t.card_setting || t.skipped === "Skipped in Settings" ? `<button class="btn" data-mreset="${ti}">Reset to automatic</button>` : ""}
+        <span class="help" data-m="hint"></span>
+      </div>
+    </div>`;
+  }).join("") || `<div class="help">No tabs found.</div>`;
+  $$("#mp-body .tbl").forEach(el => renderCols(el));
+}
+
+function renderCols(el) {
+  const t = mapData.tables[+el.dataset.ti];
+  const hr = +el.querySelector('[data-m="header_row"]').value;
+  const st = tableState(t, hr);
+  const skip = el.querySelector('[data-m="skip"]').checked;
+  const opts = f => Object.entries(FIELD_LABELS).map(([k, v]) => `<option value="${k}" ${k === f ? "selected" : ""}>${v}</option>`).join("");
+  const rows = st.headers.map((h, j) => {
+    const smp = st.samples[j] || [];
+    if (!h && !smp.length) return "";
+    const f = st.fields[j] || (h ? "extra" : "ignore");
+    return `<tr class="${f === "ignore" ? "dim" : ""}"><td class="h">${esc(h || "(no name)")}<small>column ${j + 1}</small></td>
+      <td class="smp">${smp.map(v => `<span>${esc(v)}</span>`).join("") || `<span class="help">empty</span>`}</td>
+      <td><select data-col="${j}" data-header="${esc(h)}">${opts(f)}</select></td></tr>`;
+  }).join("");
+  el.querySelector('[data-m="cols"]').innerHTML = skip ? "" :
+    `<table class="map"><tr><th>Column</th><th class="smp">Sample values</th><th>Use as</th></tr>${rows}</table>`;
+  checkCols(el);
+}
+
+function checkCols(el) {
+  const sels = [...el.querySelectorAll("select[data-col]")];
+  const picked = sels.map(s => s.value).filter(v => KEYS.includes(v));
+  sels.forEach(s => {
+    s.classList.toggle("key", KEYS.includes(s.value));
+    s.classList.toggle("dup", KEYS.includes(s.value) && picked.filter(v => v === s.value).length > 1);
+    s.closest("tr").classList.toggle("dim", s.value === "ignore");
+  });
+  const skip = el.querySelector('[data-m="skip"]').checked;
+  const missing = [];
+  if (!picked.includes("cashback")) missing.push("Cashback %");
+  if (!picked.includes("merchant") && !picked.includes("statement_name")) missing.push("Merchant");
+  const dup = [...new Set(picked.filter((v, i) => picked.indexOf(v) !== i))].map(v => FIELD_LABELS[v]);
+  const hint = skip ? "This tab will be ignored." : dup.length ? `Used twice: ${dup.join(", ")}` : missing.length ? `Still needed: ${missing.join(" and ")}` : "";
+  el.querySelector('[data-m="hint"]').textContent = hint;
+  el.querySelector("[data-msave]").disabled = !skip && !!(dup.length || missing.length);
+}
+
+$("#mp-body").addEventListener("change", e => {
+  const el = e.target.closest(".tbl"); if (!el) return;
+  if (e.target.matches('[data-m="header_row"], [data-m="skip"]')) renderCols(el); else checkCols(el);
+});
+
+$("#mp-body").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const el = b.closest(".tbl"), t = mapData.tables[+el.dataset.ti];
+  let body;
+  if (b.dataset.mreset !== undefined) body = { table: t.table, reset: true };
+  else if (b.dataset.msave !== undefined) {
+    body = {
+      table: t.table, card: el.querySelector('[data-m="card"]').value,
+      header_row: +el.querySelector('[data-m="header_row"]').value,
+      skip: el.querySelector('[data-m="skip"]').checked,
+      columns: [...el.querySelectorAll("select[data-col]")].map(s => ({ index: +s.dataset.col, header: s.dataset.header, field: s.value })),
+    };
+  } else return;
+  b.disabled = true;
+  try {
+    const s = await api(`api/sources/${mapSrc}/tables`, jsonOpts("PUT", body));
+    render(s); mapData = s.inspect; renderMapper();
+    const src = s.sources.find(x => x.id === mapSrc);
+    toast(body.reset ? "Back to automatic columns" : src.enabled ? "Columns saved. Syncing…" : "Columns saved. Turn the source on to use it.");
+    setTimeout(load, 700);
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
+// ---------------------------------------------------------------- cards
+$("#cardgrid").addEventListener("click", async e => {
+  const lbl = e.target.closest("[data-img]");
+  if (lbl) { e.preventDefault(); imgFor = lbl.dataset.img; return $("#cardimg").click(); }
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "nc-add") {
+    const s = await after(api("api/cards", jsonOpts("POST", { name: $("#nc-name").value, aliases: $("#nc-aliases").value.split(",") })), "Card added. Click it to upload an image.");
+    return s;
+  }
+  const tile = b.closest(".ctile"), cid = tile && tile.dataset.cid;
+  if (b.dataset.savecard) {
+    return after(api("api/cards/" + cid, jsonOpts("PUT", {
+      name: tile.querySelector('[data-f="name"]').value,
+      aliases: tile.querySelector('[data-f="aliases"]').value.split(","),
+    })), "Card saved");
+  }
+  if (b.dataset.colreset) return after(api("api/cards/" + cid, jsonOpts("PUT", { color_reset: true })), "Using the image's colours");
+  if (b.dataset.rmimg) return after(api(`api/cards/${cid}/image`, { method: "DELETE" }), "Image removed");
+  if (b.dataset.restoreimg) return after(api(`api/cards/${cid}/image/restore`, { method: "POST" }), "Original image restored");
+  if (b.dataset.delcard) {
+    if (!confirmInline(b, "Delete this card profile? Its reports stay, shown under the sheet's name.")) return;
+    return after(api("api/cards/" + cid, { method: "DELETE" }), "Card deleted");
+  }
+});
+
+$("#cardgrid").addEventListener("change", e => {
+  const i = e.target.closest("[data-color]"); if (!i) return;
+  after(api("api/cards/" + i.dataset.color, jsonOpts("PUT", { color: i.value })), "Card colour saved");
+});
+
+$("#cardimg").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !imgFor) return;
+  const fd = new FormData(); fd.append("file", f);
+  await after(api(`api/cards/${imgFor}/image`, { method: "POST", body: fd }), "Image uploaded");
+};
+
+$("#unknown").addEventListener("click", e => {
+  const b = e.target.closest("[data-setup]"); if (!b) return;
+  after(api("api/cards", jsonOpts("POST", { name: b.dataset.setup, aliases: [] })), "Card set up. Add an image by clicking it.");
+});
+
+// ---------------------------------------------------------------- theme
+let themeArtCards = [];
+function renderTheme(t) {
+  setSeg($("#th-art"), t.art); setSeg($("#th-color"), t.color_mode);
+  themeArtCards = [...t.art_cards];
+  $("#th-fixed").value = t.fixed_color; $("#th-follow").checked = t.follow_filter;
+  syncThemeForm();
+}
+function setSeg(el, v) { el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
+const segVal = el => (el.querySelector("button.on") || {}).dataset?.v;
+function themeForm() {
+  return { art: segVal($("#th-art")) || "auto", art_cards: themeArtCards, color_mode: segVal($("#th-color")) || "cards",
+           fixed_color: $("#th-fixed").value, follow_filter: $("#th-follow").checked };
+}
+function syncThemeForm() {
+  const f = themeForm();
+  $("#th-cards").hidden = f.art !== "chosen";
+  $("#th-cards").innerHTML = S.cards.map(c => `<button data-v="${c.id}" class="${themeArtCards.includes(c.id) ? "on" : ""}">${mini(c.name)}${esc(c.name)}</button>`).join("");
+  $("#th-fixedwrap").hidden = f.color_mode !== "fixed";
+  $("#th-preview").innerHTML = S.cards.filter(c => c.rows).map(c =>
+    `<button data-v="${esc(c.name)}" class="${previewCard === c.name ? "on" : ""}">${mini(c.name)}${esc(c.name)}</button>`).join("");
+  $("#th-hint").textContent = themeDirty ? "Previewing: not saved yet" : "";
+}
+function previewTheme() {
+  themeDirty = true; syncThemeForm();
+  Theme.init(themeForm()); Theme.apply(previewCard);
+}
+$("#th-art").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; setSeg($("#th-art"), b.dataset.v); previewTheme(); });
+$("#th-color").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; setSeg($("#th-color"), b.dataset.v); previewTheme(); });
+$("#th-fixed").addEventListener("input", previewTheme);
+$("#th-follow").addEventListener("change", previewTheme);
+$("#th-cards").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const id = b.dataset.v;
+  themeArtCards = themeArtCards.includes(id) ? themeArtCards.filter(x => x !== id) : [...themeArtCards, id].slice(-3);
+  previewTheme();
+});
+$("#th-preview").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  previewCard = previewCard === b.dataset.v ? "" : b.dataset.v;
+  syncThemeForm(); Theme.apply(previewCard);
+});
+$("#th-save").onclick = async () => {
+  try {
+    const s = await api("api/theme", jsonOpts("PUT", themeForm()));
+    themeDirty = false; render(s); toast("Theme saved");
+  } catch (err) { toast(err.message, true); }
+};
+$("#th-reset").onclick = () => {
+  renderTheme({ art: "auto", art_cards: [], color_mode: "cards", fixed_color: "#8b5cf6", follow_filter: true });
+  previewTheme();
+};
+
+// ---------------------------------------------------------------- schedule + sync
+$("#enabled").onchange = () => { $("#time").disabled = !$("#enabled").checked; };
+$("#saveschedule").onclick = async () => {
+  const s = await after(api("api/schedule", jsonOpts("PUT", { sync_enabled: $("#enabled").checked, sync_time: $("#time").value })));
+  if (s) toast(s.sync_enabled ? `Daily sync at ${s.sync_time}` : "Automatic sync turned off");
+};
+
+$("#syncbtn").onclick = async () => {
+  try { await api("api/sync", { method: "POST" }); $("#syncbtn").disabled = true; $("#syncinfo").textContent = "Syncing…"; watch(); }
+  catch (err) { toast(err.message, true); }
+};
+
+load();
+</script>
+</body>
+</html>

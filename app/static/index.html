@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0d17">
+<title>Cashback Finder</title>
+<link rel="icon" href="static/cards/sbi-cashback.webp">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="layer" data-key="static/cards/sbi-cashback.webp|static/cards/phonepe-black.webp">
+    <div class="face a"><img src="static/cards/sbi-cashback.webp" alt=""></div>
+    <div class="face b"><img src="static/cards/phonepe-black.webp" alt=""></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="picker">
+      <div class="deck" id="deck" role="group" aria-label="Filter by card"></div>
+      <div class="pick-cap" id="pickcap">Tap a card to filter</div>
+      <div class="cchips" id="cchips" hidden></div>
+    </div>
+    <div>
+      <h1><span>Cashback Finder</span></h1>
+      <div class="sub">What other cardholders actually got, from the community sheet <span class="ver" id="ver"></span></div>
+    </div>
+    <div class="sync"><span id="syncinfo">Loading…</span><button class="btn" id="syncbtn" title="Fetch the data now">Sync now</button></div>
+  </header>
+
+  <div class="topbar">
+    <div class="tabs glass" id="tabs" role="tablist">
+      <button data-v="search" class="on" role="tab">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</button>
+      <button data-v="new" role="tab">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>What's new<span class="dot" id="newdot" hidden></span></button>
+    </div>
+    <a class="iconbtn" href="settings" title="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+  </div>
+
+  <section id="v-search">
+    <div class="search under-tabs">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search a merchant or statement name — e.g. Swiggy, Agoda, AMAZON PAY" autocomplete="off" autofocus>
+    </div>
+    <div class="filters">
+      <div class="seg glass" id="outseg">
+        <button data-v="" class="on">Any result</button>
+        <button data-v="yes">Got cashback</button>
+        <button data-v="no">No cashback</button>
+      </div>
+    </div>
+    <div id="out"></div>
+  </section>
+
+  <section id="v-new" hidden>
+    <div class="filters ranges">
+      <div class="seg glass" id="rangeseg"></div>
+    </div>
+    <div id="newout"></div>
+  </section>
+</div>
+
+<script src="static/common.js"></script>
+<script src="static/theme.js"></script>
+<script>
+const state = { view: "search", q: "", card: "", outcome: "", range: "" };
+let timer, cards = [], syncPoll, status = null;
+// What's new: the time you last opened that tab (per browser). The tab stays on that range until reload.
+let lastSeen = store.get("cf_seen"), seenSince = lastSeen;
+
+function setSeg(el, val) { el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === val)); }
+
+function renderDeck() {
+  Theme.apply(state.card);
+  const deck = $("#deck");
+  if (deck.dataset.cards !== cards.join("|")) {
+    deck.dataset.cards = cards.join("|");
+    // Fan the cards out: spread angles evenly and overlap more as more cards are added
+    const n = cards.length, w = ($(".picker").clientWidth || 240) - 10, cw = window.innerWidth < 720 ? 86 : 104;
+    const step = n > 1 ? Math.min(cw * 0.8, (w - cw - 20) / (n - 1)) : 0, spread = Math.min(18, 7 * (n - 1));
+    deck.innerHTML = cards.map((c, i) => {
+      const r = n > 1 ? -spread / 2 + spread * i / (n - 1) : 0;
+      const x = n > 1 ? (step - cw) * i - (step - cw) * (n - 1) / 2 : 0;
+      return `<button class="cc" data-v="${esc(c)}" title="${esc(cardName(c))}" aria-label="${esc(cardName(c))}"
+        style="--r:${r.toFixed(1)}deg;--x:${x.toFixed(0)}px;--z:${i + 1}">${cardFace(c)}</button>`;
+    }).join("");
+  }
+  deck.classList.toggle("has-sel", !!state.card);
+  deck.querySelectorAll(".cc").forEach(b => { b.classList.toggle("sel", b.dataset.v === state.card); b.setAttribute("aria-pressed", b.dataset.v === state.card); });
+  const chips = $("#cchips");
+  chips.hidden = cards.length <= 3;
+  chips.innerHTML = cards.length > 3 ? cards.map(c => `<button data-v="${esc(c)}" class="${c === state.card ? "on" : ""}">${mini(c)}${esc(cardName(c))}</button>`).join("") : "";
+  const all = cards.length === 2 ? "both" : "all cards";
+  $("#pickcap").innerHTML = state.card ? `Showing <b>${esc(cardName(state.card))}</b> only · tap again for ${all}`
+    : `${cards.length === 2 ? "Both cards" : `All ${cards.length} cards`} · tap one to filter`;
+}
+
+function urlSync() {
+  const p = new URLSearchParams();
+  if (state.view === "new") p.set("view", "new");
+  for (const k of ["q","card","outcome"]) if (state[k] && (k === "card" || state.view === "search")) p.set(k, state[k]);
+  history.replaceState(null, "", p.toString() ? "?" + p : location.pathname);
+}
+
+async function loadStatus() {
+  const s = status = await api("api/status");
+  setCards(s.all_cards); setCards(s.cards);
+  cards = s.cards.map(c => c.card);
+  Theme.init(s.theme, cards);
+  if (s.version) $("#ver").textContent = "· v" + s.version;
+  renderDeck();
+  const ok = s.last_ok_sync, last = s.last_sync;
+  let txt = ok ? `Synced ${ago(ok.finished_at)} · ${s.cards.reduce((a,c)=>a+c.rows,0).toLocaleString()} reports` : "Not synced yet";
+  if (s.syncing) txt = "Syncing…";
+  else if (last && last.status === "error") txt += ` · <span class="err" title="${esc(last.message)}">last sync failed</span>`;
+  $("#syncinfo").innerHTML = txt;
+  $("#syncbtn").disabled = s.syncing;
+  return s;
+}
+
+function entryHTML(e, showMerchant, showCard = showMerchant, extraHTML = "") {
+  const extra = e.extra ? Object.entries(JSON.parse(e.extra)).map(([k,v]) => `${esc(k)}: ${esc(v)}`).join(" · ") : "";
+  const meta = [
+    e.contributor && `by ${esc(e.contributor)}`,
+    e.reported_on && `reported ${esc(fmtDate(e.reported_on))}`,
+    e.last_tried && `last tried ${esc(fmtDate(e.last_tried))}`,
+    extra
+  ].filter(Boolean).join(" · ");
+  const name = showMerchant ? `<button class="mlink" data-q="${esc(e.merchant || e.statement_name)}">${esc(e.merchant)}</button> ` : "";
+  return `<div class="rep">
+    <div class="pct"><span class="badge ${e.outcome}">${esc(pctLabel(e))}</span></div>
+    <div>
+      <div>${name}${e.statement_name ? `<span class="stmt">${esc(e.statement_name)}</span>` : ""}${showCard ? `<span class="tag">${mini(e.card)}${esc(cardName(e.card))}</span>` : ""}${extraHTML}</div>
+      ${meta ? `<div class="rmeta">${meta}</div>` : ""}
+      ${e.comments ? `<div class="rcom">${esc(e.comments)}</div>` : ""}
+    </div></div>`;
+}
+
+function groupHTML(g) {
+  const pos = c => { const i = cards.indexOf(c.card); return i < 0 ? 999 : i; };
+  g.cards.sort((a, b) => pos(a) - pos(b));
+  const present = new Set(g.cards.map(c => c.card));
+  const rows = g.cards.map(c => {
+    const v = c.verdict_pct != null ? `${+c.verdict_pct}%` : c.latest.label;
+    const cls = c.verdict_outcome || c.latest.outcome;
+    const tally = c.counts.map(([k,n]) => `<b>${esc(k)}</b> ×${n}`).join(" · ");
+    return `<div class="cardrow">
+      <div class="cname">${mini(c.card)}${esc(cardName(c.card))}</div>
+      <div><span class="badge ${cls}">${esc(v)}</span></div>
+      <div class="tally">${tally}${c.mixed ? ` · <span class="mixed">mixed reports</span>` : ""}
+        ${c.latest.date ? ` · latest ${esc(c.latest.label)} on ${esc(fmtDate(c.latest.date))}` : ""}</div>
+    </div>`;
+  }).join("");
+  const missing = state.card ? [] : cards.filter(c => !present.has(c));
+  const miss = missing.length ? `<div class="cardrow nomiss"><div class="none">No reports yet for ${missing.map(c => `${mini(c)} ${esc(cardName(c))}`).join(", ")}</div></div>` : "";
+  const all = g.cards.flatMap(c => c.entries);
+  all.sort((a,b) => (b.reported_on||"").localeCompare(a.reported_on||""));
+  const n = g.reports, s = n > 1 ? "s" : "";
+  return `<div class="group glass">
+    <div class="ghead"><div class="gname">${esc(g.merchant)}</div><div class="gcount">${n} report${s}</div></div>
+    ${rows}${miss}
+    <details><summary>Show ${n} report${s}</summary>${all.map(e => entryHTML(e, false, !state.card)).join("")}</details>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- views
+function setView(v) {
+  state.view = v;
+  setSeg($("#tabs"), v);
+  $("#v-search").hidden = v !== "search";
+  $("#v-new").hidden = v !== "new";
+  run();
+}
+
+async function run() {
+  urlSync();
+  renderDeck();
+  if (state.view === "new") return showNew();
+  const out = $("#out");
+  if (!state.q.trim()) return showHome();
+  const p = new URLSearchParams({ q: state.q, card: state.card, outcome: state.outcome });
+  const r = await api("api/search?" + p);
+  if (r.query !== state.q || state.view !== "search") return;           // stale response
+  if (!r.groups.length) {
+    out.innerHTML = `<div class="empty glass">No reports match “${esc(state.q)}”${state.card ? ` on ${esc(cardName(state.card))}` : ""}.<br>Try fewer letters, or the name as it appears on your statement.</div>`;
+    return;
+  }
+  const m = r.groups.length + (r.more || 0);
+  out.innerHTML = `<p class="meta">${m} merchant${m>1?"s":""} · ${r.total} report${r.total>1?"s":""}</p>`
+    + r.groups.map(groupHTML).join("")
+    + (r.more ? `<p class="meta">…and ${r.more} more. Refine your search to narrow it down.</p>` : "");
+}
+
+async function showHome() {
+  const p = new URLSearchParams({ card: state.card, limit: 25 });
+  const rec = await api("api/recent?" + p);
+  if (state.view !== "search" || state.q.trim()) return;
+  const tries = ["Amazon", "Swiggy", "Zomato", "Agoda", "Flipkart", "Myntra", "Uber", "BigBasket"];
+  $("#out").innerHTML = `<div class="empty glass">Search any merchant to see what cashback people received.
+      <div class="hint">${tries.map(t => `<button data-q="${t}">${t}</button>`).join("")}</div></div>
+    ${rec.length ? `<h2>Latest reports</h2><div class="flat glass">${rec.map(e => entryHTML(e, true, !state.card)).join("")}</div>` : ""}`;
+}
+
+// ---------------------------------------------------------------- what's new
+function ranges() {
+  const r = [];
+  if (seenSince) r.push({ v: "seen", label: "Since you last looked", since: seenSince });
+  if (status && status.last_ok_sync) r.push({ v: "sync", label: "Last sync", since: status.last_ok_sync.started_at });
+  const d = n => new Date(Date.now() - n * 864e5).toISOString();
+  r.push({ v: "7d", label: "7 days", since: d(7) }, { v: "30d", label: "30 days", since: d(30) });
+  return r;
+}
+
+function currentRange() {
+  const r = ranges();
+  return r.find(x => x.v === state.range) || r[0];
+}
+
+const badgeCls = pct => pct == null ? "unknown" : pct > 0 ? "yes" : "no";
+
+function flipHTML(c) {
+  const o = c.old, n = c.new;
+  const tally = (n.counts || []).map(([k, v]) => `<b>${esc(k)}</b> ×${v}`).join(" · ");
+  return `<div class="flip">
+    <div class="who">${mini(c.card)}<div><button class="mlink" data-q="${esc(c.merchant)}">${esc(c.merchant)}</button>
+      <div class="rmeta">${esc(cardName(c.card))}</div></div></div>
+    <div class="arrow"><span class="badge old ${badgeCls(o.pct)}">${esc(o.label || "—")}</span>→<span class="badge ${badgeCls(n.pct)}">${esc(n.label || "—")}</span></div>
+    <div class="sub2">Now ${tally} across ${n.reports} report${n.reports > 1 ? "s" : ""} (was ${o.reports})<span class="found">${esc(fmtWhen(c.at))}</span></div>
+  </div>`;
+}
+
+function newMerchantHTML(c) {
+  const n = c.new;
+  return `<div class="flip">
+    <div class="who">${mini(c.card)}<div><button class="mlink" data-q="${esc(c.merchant)}">${esc(c.merchant)}</button><span class="newtag">NEW</span>
+      <div class="rmeta">${esc(cardName(c.card))} · ${n.reports} report${n.reports > 1 ? "s" : ""}</div></div></div>
+    <div><span class="badge ${badgeCls(n.pct)}">${esc(n.label || "—")}</span></div>
+  </div>`;
+}
+
+function changedFields(o, n) {
+  const out = [];
+  if (o.cashback_raw !== n.cashback_raw) out.push(`cashback <s>${esc(pctLabel(o))}</s>`);
+  if (o.reported_on !== n.reported_on) out.push(`date <s>${esc(fmtDate(o.reported_on) || "blank")}</s>`);
+  if (o.last_tried !== n.last_tried) out.push(`last tried <s>${esc(fmtDate(o.last_tried) || "blank")}</s>`);
+  if (o.comments !== n.comments) out.push(o.comments ? `comment <s>${esc(o.comments.slice(0, 80))}</s>` : "comment added");
+  if (o.statement_name !== n.statement_name) out.push(`statement name <s>${esc(o.statement_name)}</s>`);
+  return out.length ? `<div class="was">Was: ${out.join(" · ")}</div>` : "";
+}
+
+async function showNew() {
+  const out = $("#newout");
+  const rs = ranges(), cur = currentRange();
+  state.range = cur.v;
+  $("#rangeseg").innerHTML = rs.map(r => `<button data-v="${r.v}">${esc(r.label)}</button>`).join("");
+  setSeg($("#rangeseg"), cur.v);
+  const p = new URLSearchParams({ since: cur.since });
+  if (state.card) p.set("card", state.card);
+  const r = await api("api/changes?" + p);
+  if (state.view !== "new") return;
+
+  // Mark as seen (the range stays put until the page reloads)
+  store.set("cf_seen", new Date().toISOString());
+  $("#newdot").hidden = true;
+
+  const by = k => r.changes.filter(c => c.kind === k);
+  const flips = by("flip"), merchants = by("new_merchant"), added = by("new_report"),
+        edited = by("updated_report"), removed = by("removed_report");
+  const baseline = r.syncs.find(s => s.baseline);
+  const when = cur.v === "seen" ? `since you last looked (${fmtWhen(cur.since)})` : cur.v === "sync" ? "in the last sync" : `in the last ${cur.label}`;
+  const nextSync = status && status.next_sync ? ` Next sync ${fmtWhen(status.next_sync)}.` : "";
+  const note = baseline ? `<div class="note">The data source was set up or changed on ${esc(fmtWhen(baseline.finished_at))}. Changes are tracked from then on.</div>` : "";
+
+  if (!r.total) {
+    out.innerHTML = `<div class="empty glass">Nothing changed ${esc(when)}${state.card ? ` on ${esc(cardName(state.card))}` : ""}.<br>
+      ${r.syncs.length} sync${r.syncs.length === 1 ? "" : "s"} checked.${esc(nextSync)}</div>${note}`;
+    return;
+  }
+  const sec = (title, n, body, hint = "") => n ? `<div class="wsec"><h2>${title}<span class="n">${n}</span></h2>${hint}${body}</div>` : "";
+  const found = c => `<span class="found">${esc(fmtWhen(c.at))}</span>`;
+  out.innerHTML = `<p class="meta">${r.total} change${r.total > 1 ? "s" : ""} ${esc(when)} · ${r.syncs.length} sync${r.syncs.length === 1 ? "" : "s"}</p>`
+    + note
+    + sec("Verdict changed", flips.length, `<div class="flat glass">${flips.map(flipHTML).join("")}</div>`)
+    + sec("New merchants", merchants.length, `<div class="flat glass">${merchants.map(newMerchantHTML).join("")}</div>`)
+    + sec("New reports", added.length, `<div class="flat glass">${added.map(c => entryHTML(c.new, true, !state.card, found(c))).join("")}</div>`)
+    + sec("Edited reports", edited.length, `<div class="flat glass">${edited.map(c => entryHTML(c.new, true, !state.card, found(c)).replace(/<\/div><\/div>$/, changedFields(c.old, c.new) + "</div></div>")).join("")}</div>`)
+    + (removed.length ? `<details class="more"><summary>Removed from the sheet · ${removed.length}</summary><div class="flat glass">${removed.map(c => entryHTML(c.old, true, !state.card, found(c))).join("")}</div></details>` : "");
+}
+
+async function refreshDot() {
+  try {
+    const since = lastSeen || (status && status.last_ok_sync && status.last_ok_sync.started_at);
+    if (!since) return;
+    const r = await api("api/changes?" + new URLSearchParams({ since }));
+    const n = r.changes.filter(c => c.kind !== "removed_report").length;
+    if (state.view !== "new" && n) { $("#newdot").textContent = n > 99 ? "99+" : n; $("#newdot").hidden = false; }
+  } catch {}
+}
+
+// ---------------------------------------------------------------- events
+$("#q").addEventListener("input", e => { state.q = e.target.value; clearTimeout(timer); timer = setTimeout(run, 180); });
+$("#deck").addEventListener("click", e => { const b = e.target.closest(".cc"); if (!b) return; state.card = state.card === b.dataset.v ? "" : b.dataset.v; run(); });
+$("#cchips").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.card = state.card === b.dataset.v ? "" : b.dataset.v; run(); });
+$("#outseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.outcome = b.dataset.v; setSeg($("#outseg"), state.outcome); run(); });
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setView(b.dataset.v); });
+$("#rangeseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.range = b.dataset.v; run(); });
+document.addEventListener("click", e => {          // merchant names and suggestion chips jump to a search
+  const b = e.target.closest("[data-q]"); if (!b) return;
+  state.q = b.dataset.q; $("#q").value = state.q; state.outcome = ""; setSeg($("#outseg"), "");
+  if (state.view !== "search") setView("search"); else run();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("#q")) { e.preventDefault(); if (state.view !== "search") setView("search"); $("#q").focus(); } });
+
+function pollUntilIdle(ms = 2000) {
+  clearInterval(syncPoll);
+  syncPoll = setInterval(async () => { const s = await loadStatus(); if (!s.syncing && s.last_ok_sync) { clearInterval(syncPoll); run(); refreshDot(); } }, ms);
+}
+$("#syncbtn").onclick = async () => {
+  try { await api("api/sync", { method: "POST" }); }
+  catch (err) { $("#syncinfo").textContent = err.message; return; }
+  $("#syncbtn").disabled = true; $("#syncinfo").textContent = "Syncing…";
+  pollUntilIdle();
+};
+
+(async () => {
+  const p = new URLSearchParams(location.search);
+  state.q = p.get("q") || ""; state.card = p.get("card") || ""; state.outcome = p.get("outcome") || "";
+  $("#q").value = state.q; setSeg($("#outseg"), state.outcome);
+  const s = await loadStatus();
+  if (s.syncing || !s.last_ok_sync) pollUntilIdle(2500);
+  setView(p.get("view") === "new" ? "new" : "search");
+  refreshDot();
+})();
+</script>
+</body>
+</html>
