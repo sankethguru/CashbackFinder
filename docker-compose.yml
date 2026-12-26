@@ -1,0 +1,18 @@
+# Run with:  docker compose up -d --build      (settings in .env, data in ./data)
+services:
+  cashback-finder:
+    build: .
+    image: cashback-finder:0.6.0
+    container_name: cashback-finder
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8085}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-Asia/Kolkata}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+    volumes:
+      - ${DATA_DIR:-./data}:/data

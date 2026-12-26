@@ -1,0 +1,21 @@
+[project]
+name = "cashback-finder"
+version = "0.6.0"
+description = "Self-hosted credit card cashback search over community spreadsheets"
+requires-python = ">=3.12"
+# Keep in step with requirements.txt (used by the Docker image)
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.32,<1",
+    "httpx>=0.28,<1",
+    "openpyxl>=3.1,<4",
+    "apscheduler>=3.10,<4",
+    "tzdata",
+    "python-multipart>=0.0.9",
+    "Pillow>=11,<14",
+    "psycopg[binary]>=3.2,<4",
+]
+
+# Vercel: load the FastAPI instance `app` from app/main.py
+[tool.vercel]
+entrypoint = "app.main:app"

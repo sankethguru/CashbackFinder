@@ -1,7 +1,18 @@
 # Changelog
 
 Versioning: `X.0.0` user-defined builds · `0.x.0` major features · `0.0.x` bug fixes and patches.
-The current version lives in `VERSION`; bump it, the image tag in `stacks/cashback-finder/docker-compose.yml`, and the zip name together.
+The current version lives in `VERSION`; bump it together with `pyproject.toml`, the image tag in `docker-compose.yml`, and the git tag.
+
+## 0.6.0 — 2026-12-26
+- **Deploys on Vercel**: Postgres support (`DATABASE_URL` / `POSTGRES_URL`, e.g. Neon), daily sync through
+  Vercel Cron (`/api/cron/sync` with `CRON_SECRET`), syncs that run inside the request on serverless hosts,
+  4 MB upload limit there, `pyproject.toml` + `vercel.json` included. The first visit to a new deployment syncs by itself.
+- Uploaded sheets and card images are stored in the database instead of on disk (moved automatically on upgrade).
+- Generic repo layout: `docker-compose.yml` at the root with relative paths and `.env` settings (`.env.example`).
+  The `/srv_files` homelab setup is documented in the README.
+- `python -m app.migrate` copies an existing SQLite install (cards, images, sources, theme, history) into Postgres.
+- New `SITE_PASSWORD` to password-protect the whole site. On Vercel, Settings stay locked until `SETTINGS_PASSWORD` is set.
+- Sync lock works across instances (shared database). Syncs cut off for over 15 minutes are marked interrupted.
 
 ## 0.5.0 — 2026-10-26
 - **Theme follows your cards**: background glows, accent colour (tabs, links, buttons, title) and the faint

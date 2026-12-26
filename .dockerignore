@@ -3,4 +3,7 @@ __pycache__
 *.db
 *.db-*
 .git
+data
+.env
+.vercel
 tests

@@ -332,7 +332,11 @@ $("#syncbtn").onclick = async () => {
   state.q = p.get("q") || ""; state.card = p.get("card") || ""; state.outcome = p.get("outcome") || "";
   $("#q").value = state.q; setSeg($("#outseg"), state.outcome);
   const s = await loadStatus();
-  if (s.syncing || !s.last_ok_sync) pollUntilIdle(2500);
+  if (!s.syncing && !s.last_ok_sync && !s.last_sync) {
+    // A brand-new deployment (e.g. on Vercel, which has no startup task): fetch the data once
+    $("#syncinfo").textContent = "First sync…";
+    api("api/sync", { method: "POST" }).catch(() => {}).finally(() => { loadStatus().then(run); });
+  } else if (s.syncing || !s.last_ok_sync) pollUntilIdle(2500);
   setView(p.get("view") === "new" ? "new" : "search");
   refreshDot();
 })();

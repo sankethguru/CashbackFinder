@@ -9,8 +9,10 @@ from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+import datetime as dt
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -22,9 +24,16 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
 
-TZ = os.environ.get("TZ", "Asia/Kolkata")
+# Vercel reserves TZ, so APP_TZ is checked first
+TZ = os.environ.get("APP_TZ") or os.environ.get("TZ") or "Asia/Kolkata"
 MANUAL_COOLDOWN = int(os.environ.get("MANUAL_SYNC_COOLDOWN", "120"))
 SETTINGS_PASSWORD = os.environ.get("SETTINGS_PASSWORD", "")
+SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
+# Serverless (Vercel): no background threads or scheduler. Syncs run inside the request that asks for
+# them, and the daily sync comes from Vercel Cron calling /api/cron/sync.
+SERVERLESS = os.environ.get("VERCEL") == "1" or os.environ.get("SERVERLESS", "").lower() in ("1", "true", "yes")
+VERCEL_CRON = os.environ.get("VERCEL_CRON", "30 0 * * *")    # keep in step with vercel.json (UTC)
 STATIC = Path(__file__).parent / "static"
 _vf = Path(__file__).parent.parent / "VERSION"
 VERSION = _vf.read_text().strip() if _vf.exists() else "dev"
@@ -35,10 +44,24 @@ _cfg_lock = threading.Lock()          # serialise settings edits
 
 
 def _bg_sync(trigger, force=False):
+    if SERVERLESS:
+        return sync.run_sync(trigger=trigger, force=force)      # a frozen function can't finish a thread
     threading.Thread(target=sync.run_sync, kwargs={"trigger": trigger, "force": force}, daemon=True).start()
 
 
+def next_sync_time():
+    if SERVERLESS:
+        if not settings.get()["sync_enabled"]:
+            return None
+        t = CronTrigger.from_crontab(VERCEL_CRON, timezone="UTC").get_next_fire_time(None, dt.datetime.now(dt.timezone.utc))
+        return t.isoformat() if t else None
+    job = scheduler.get_job("daily")
+    return job.next_run_time.isoformat() if job and job.next_run_time else None
+
+
 def apply_schedule():
+    if SERVERLESS:
+        return
     cron = settings.schedule_cron()
     if scheduler.get_job("daily"):
         scheduler.remove_job("daily")
@@ -51,28 +74,60 @@ def apply_schedule():
 
 @asynccontextmanager
 async def lifespan(app):
-    db.init()
-    sync.mark_interrupted()
-    scheduler.start()
-    apply_schedule()
-    if sync.needs_initial_sync():
-        _bg_sync("startup")
+    if not SERVERLESS:
+        db.init()
+        sync.mark_interrupted(only_stale=False)
+        scheduler.start()
+        apply_schedule()
+        if sync.needs_initial_sync():
+            _bg_sync("startup")
     yield
-    scheduler.shutdown(wait=False)
+    if not SERVERLESS:
+        scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="Cashback Finder", version=VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-_basic = HTTPBasic(auto_error=False, realm="Cashback Finder settings")
+REALM = 'Basic realm="Cashback Finder"'
+_basic = HTTPBasic(auto_error=False, realm="Cashback Finder")
+
+
+def _pw_ok(given, *expected):
+    return any(e and secrets.compare_digest(given.encode(), e.encode()) for e in expected)
+
+
+def _basic_password(request):
+    import base64
+    h = request.headers.get("authorization", "")
+    if not h.lower().startswith("basic "):
+        return None
+    try:
+        return base64.b64decode(h[6:]).decode("utf-8", "replace").split(":", 1)[1]
+    except Exception:
+        return None
+
+
+@app.middleware("http")
+async def site_password(request: Request, call_next):
+    """SITE_PASSWORD protects every page and API (the settings password also unlocks it)."""
+    path = request.url.path
+    if SITE_PASSWORD and path not in ("/health", "/api/cron/sync"):
+        given = _basic_password(request)
+        if given is None or not _pw_ok(given, SITE_PASSWORD, SETTINGS_PASSWORD):
+            return JSONResponse({"detail": "Password required"}, status_code=401, headers={"WWW-Authenticate": REALM})
+    return await call_next(request)
 
 
 def require_admin(creds: HTTPBasicCredentials | None = Depends(_basic)):
     if not SETTINGS_PASSWORD:
+        if SERVERLESS:
+            raise HTTPException(403, "Settings are locked on a public deployment until SETTINGS_PASSWORD is set "
+                                     "(Vercel → Project → Settings → Environment Variables), then redeploy.")
         return
-    if creds and secrets.compare_digest(creds.password.encode(), SETTINGS_PASSWORD.encode()):
+    if creds and _pw_ok(creds.password, SETTINGS_PASSWORD):
         return
-    raise HTTPException(401, "Settings password required", headers={"WWW-Authenticate": 'Basic realm="settings"'})
+    raise HTTPException(401, "Settings password required", headers={"WWW-Authenticate": REALM})
 
 
 def _usage():
@@ -116,8 +171,7 @@ def api_status():
     order = {p["name"]: i for i, p in enumerate(cfg["cards"])}
     s["cards"] = sorted((_card_view(n, by_name, usage) for n in usage), key=lambda c: (order.get(c["card"], 999), c["card"]))
     s["all_cards"] = [_card_view(p["name"], by_name, usage) for p in cfg["cards"]]
-    job = scheduler.get_job("daily")
-    s["next_sync"] = job.next_run_time.isoformat() if job and job.next_run_time else None
+    s["next_sync"] = next_sync_time()
     s["syncing"] = sync.is_running()
     s["version"] = VERSION
     s["theme"] = cfg["theme"]
@@ -127,10 +181,22 @@ def api_status():
 @app.get("/card-image/{cid}")
 def card_image(cid: str):
     p = settings.find_card(settings.get(), cid)
-    path = cardmod.image_path(p) if p else None
-    if not path or not path.exists():
+    data = cardmod.image_bytes(p) if p else None
+    if not data:
         raise HTTPException(404)
-    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "public, max-age=31536000"})
+    return Response(data, media_type="image/webp", headers={"Cache-Control": "public, max-age=31536000"})
+
+
+@app.get("/api/cron/sync")
+def cron_sync(authorization: str = Header("")):
+    """Daily sync for hosts without a scheduler (Vercel Cron sends 'Authorization: Bearer $CRON_SECRET')."""
+    if not CRON_SECRET:
+        raise HTTPException(503, "Set CRON_SECRET to enable scheduled syncs")
+    if not secrets.compare_digest(authorization.encode(), f"Bearer {CRON_SECRET}".encode()):
+        raise HTTPException(401, "Bad cron secret")
+    if not settings.get()["sync_enabled"]:
+        return {"status": "skipped", "message": "Automatic sync is turned off in Settings"}
+    return sync.run_sync(trigger="schedule")
 
 
 @app.post("/api/sync")
@@ -171,14 +237,14 @@ def _overview():
         rows_by_source = dict(con.execute("SELECT source_id, COUNT(*) FROM entries GROUP BY source_id").fetchall())
     usage = _usage()
     names = {p["name"] for p in cfg["cards"]}
-    job = scheduler.get_job("daily")
     return {
         "sources": [_public_source(s, rows_by_source) for s in cfg["sources"]],
         "cards": [cardmod.public(p, usage) for p in cfg["cards"]],
         "unknown_cards": sorted(c for c in usage if c not in names),
         "sync_enabled": cfg["sync_enabled"], "sync_time": cfg["sync_time"],
-        "cron": settings.schedule_cron(cfg), "timezone": TZ,
-        "next_sync": job.next_run_time.isoformat() if job and job.next_run_time else None,
+        "cron": VERCEL_CRON if SERVERLESS else settings.schedule_cron(cfg), "timezone": "UTC" if SERVERLESS else TZ,
+        "next_sync": next_sync_time(), "serverless": SERVERLESS, "storage": db.backend(),
+        "max_upload_mb": sources.MAX_BYTES // (1024 * 1024),
         "syncing": sync.is_running(), "password_protected": bool(SETTINGS_PASSWORD),
         "history": history, "version": VERSION, "default_link": settings.DEFAULT_SHEET_URL,
         "theme": cfg["theme"],
@@ -552,6 +618,21 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
-@app.get("/settings", dependencies=[Depends(require_admin)])
-def settings_page():
+LOCKED_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings locked · Cashback Finder</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f0d17;color:#eeecf5;font:15px/1.5 system-ui,sans-serif">
+<div style="max-width:480px;padding:28px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.04)">
+<h2 style="margin-top:0">Settings are locked</h2>
+<p>This deployment is on the public internet, so Settings stay locked until a password is set.</p>
+<ol><li>In Vercel, open the project → <b>Settings → Environment Variables</b>.</li>
+<li>Add <code>SETTINGS_PASSWORD</code> with a password of your choice.</li>
+<li>Redeploy, then open this page again and sign in with any username and that password.</li></ol>
+<p><a href="./" style="color:#a684ff">← Back to search</a></p></div></body>"""
+
+
+@app.get("/settings")
+def settings_page(creds: HTTPBasicCredentials | None = Depends(_basic)):
+    if SERVERLESS and not SETTINGS_PASSWORD:
+        return Response(LOCKED_PAGE, media_type="text/html", status_code=403)
+    require_admin(creds)
     return FileResponse(STATIC / "settings.html")

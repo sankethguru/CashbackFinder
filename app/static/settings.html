@@ -121,7 +121,7 @@
     <p class="lead">When the app re-reads every source. “What's new” compares each sync with the one before.</p>
     <label class="switch"><input type="checkbox" id="enabled"> Sync automatically every day</label>
     <div class="row2" style="max-width: 460px">
-      <div><label class="f" for="time">At</label><input class="t" id="time" type="time" step="300"></div>
+      <div id="timewrap"><label class="f" for="time">At</label><input class="t" id="time" type="time" step="300"></div>
       <div><label class="f">Next sync</label><div id="nextsync" style="padding: 11px 0">—</div></div>
     </div>
     <div class="help" id="tzline"></div>
@@ -246,7 +246,10 @@ function renderCards() {
 function renderSchedule() {
   $("#enabled").checked = S.sync_enabled; $("#time").value = S.sync_time; $("#time").disabled = !S.sync_enabled;
   $("#nextsync").textContent = S.next_sync ? fmtWhen(S.next_sync) : (S.sync_enabled ? "—" : "Off");
-  $("#tzline").textContent = `Times are in ${S.timezone}.` + (S.cron && !/^\d+ \d+ \* \* \*$/.test(S.cron) ? ` Using the SYNC_CRON schedule “${S.cron}” until you save a time here.` : "");
+  $("#timewrap").hidden = !!S.serverless;
+  $("#tzline").textContent = S.serverless
+    ? `On Vercel the daily time comes from vercel.json (cron “${S.cron}”, in UTC); on the free plan it runs within that hour. This switch can still turn it off.`
+    : `Times are in ${S.timezone}.` + (S.cron && !/^\d+ \d+ \* \* \*$/.test(S.cron) ? ` Using the SYNC_CRON schedule “${S.cron}” until you save a time here.` : "");
 }
 
 function renderHistory() {

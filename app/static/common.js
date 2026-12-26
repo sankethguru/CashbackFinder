@@ -37,6 +37,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, opts);
   let body = null;
   try { body = await r.json(); } catch {}
+  if (r.status === 413 && !(body && body.detail)) throw new Error("That file is too large for this server. Try a smaller file (under 4 MB).");
   if (!r.ok) throw new Error((body && body.detail) || `Request failed (${r.status})`);
   return body;
 }

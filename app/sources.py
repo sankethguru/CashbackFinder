@@ -10,7 +10,9 @@ import httpx
 from . import db
 
 UPLOAD_DIR = Path(db.DATA_DIR) / "uploads"
-MAX_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "25")) * 1024 * 1024
+# Vercel functions accept request bodies up to 4.5 MB, so uploads are capped at 4 MB there
+_SERVERLESS = os.environ.get("VERCEL") == "1" or os.environ.get("SERVERLESS", "").lower() in ("1", "true", "yes")
+MAX_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "4" if _SERVERLESS else "25")) * 1024 * 1024
 
 
 class SourceError(RuntimeError):
@@ -77,24 +79,40 @@ def fetch(url):
     return data, detect(data, target)
 
 
+def _key(stored):
+    return "upload:" + stored
+
+
+def read_file(meta):
+    """Bytes of an uploaded file. Files from 0.5 and earlier live on disk: they're moved into the database."""
+    data = db.get_file(_key(meta["stored"]))
+    if data is None:
+        p = UPLOAD_DIR / meta["stored"]
+        if p.exists():
+            data = p.read_bytes()
+            db.put_file(_key(meta["stored"]), data)
+    return data
+
+
 def store_file(data, filename, fmt):
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     stored = f"{uuid.uuid4().hex[:12]}.{fmt}"
-    (UPLOAD_DIR / stored).write_bytes(data)
+    db.put_file(_key(stored), data, "text/csv" if fmt == "csv" else
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     return {"stored": stored, "filename": (filename or f"upload.{fmt}")[:200], "format": fmt, "size": len(data),
             "uploaded_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
 
 
 def delete_file(meta):
     if meta and meta.get("stored"):
+        db.delete_file(_key(meta["stored"]))
         (UPLOAD_DIR / meta["stored"]).unlink(missing_ok=True)
 
 
 def load(src):
     """(data, format) for one source."""
     if src["kind"] == "file":
-        p = UPLOAD_DIR / src["file"]["stored"]
-        if not p.exists():
-            raise SourceError(f"The uploaded file {src['file']['filename']} is missing from the data folder")
-        return p.read_bytes(), src["file"]["format"]
+        data = read_file(src["file"])
+        if data is None:
+            raise SourceError(f"The uploaded file {src['file']['filename']} is missing. Upload it again.")
+        return data, src["file"]["format"]
     return fetch(src["url"])

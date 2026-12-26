@@ -72,12 +72,14 @@ def extract_palette(im):
     return [_hex(first[1]), _hex(second[1])]
 
 
-def _image_file(p):
+def _image_source(p):
+    """Something PIL can open: the built-in file, or the uploaded image's bytes."""
     img = p.get("image") or ""
     if img.startswith("builtin:"):
         rel = BUILTIN.get(img.split(":", 1)[1])
         return Path(__file__).parent / rel if rel else None
-    return image_path(p)
+    data = image_bytes(p)
+    return io.BytesIO(data) if data else None
 
 
 def palette_of(p):
@@ -88,7 +90,7 @@ def palette_of(p):
     if not key:
         return []
     if key not in _palette_cache:
-        path = _image_file(p)
+        path = _image_source(p)
         try:
             from PIL import Image
             with Image.open(path) as im:
@@ -147,10 +149,24 @@ def image_url(p):
 
 
 def image_path(p):
+    """Where 0.5 and earlier kept an uploaded image on disk."""
     img = p.get("image") or ""
     if img.startswith("file:"):
         return CARD_DIR / img[5:].rsplit("@", 1)[0]
     return None
+
+
+def image_bytes(p):
+    """WebP bytes of an uploaded card image (moved from disk into the database if needed), else None."""
+    if not (p.get("image") or "").startswith("file:"):
+        return None
+    data = db.get_file("card:" + p["id"])
+    if data is None:
+        path = image_path(p)
+        if path and path.exists():
+            data = path.read_bytes()
+            db.put_file("card:" + p["id"], data, "image/webp")
+    return data
 
 
 def save_image(p, data):
@@ -173,14 +189,16 @@ def save_image(p, data):
         im = im.rotate(90, expand=True)
     if im.height > 600:
         im = im.resize((round(im.width * 600 / im.height), 600), Image.LANCZOS)
-    CARD_DIR.mkdir(parents=True, exist_ok=True)
     remove_image(p)
-    name = f"{p['id']}.webp"
-    im.save(CARD_DIR / name, "WEBP", quality=90)
-    return f"file:{name}@{int(time.time())}", palette
+    buf = io.BytesIO()
+    im.save(buf, "WEBP", quality=90)
+    db.put_file("card:" + p["id"], buf.getvalue(), "image/webp")
+    return f"file:{p['id']}.webp@{int(time.time())}", palette
 
 
 def remove_image(p):
+    if (p.get("image") or "").startswith("file:"):
+        db.delete_file("card:" + p["id"])
     path = image_path(p)
     if path:
         path.unlink(missing_ok=True)

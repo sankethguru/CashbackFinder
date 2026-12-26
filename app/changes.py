@@ -88,7 +88,8 @@ def record(con, sync_id, at, events):
         [(sync_id, at, ev["kind"], ev["card"], ev["merchant"], ev["mkey"],
           json.dumps(ev["old"], ensure_ascii=False) if ev["old"] is not None else None,
           json.dumps(ev["new"], ensure_ascii=False) if ev["new"] is not None else None) for ev in events])
-    con.execute(f"DELETE FROM changes WHERE at < datetime('now', '-{KEEP_DAYS} days')")
+    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
+    con.execute("DELETE FROM changes WHERE at < ?", (cutoff,))
 
 
 ORDER = {"flip": 0, "new_merchant": 1, "new_report": 2, "updated_report": 3, "removed_report": 4}

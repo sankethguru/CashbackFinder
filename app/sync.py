@@ -450,14 +450,33 @@ def needs_initial_sync(max_age_hours=20):
     return dt.datetime.now(dt.timezone.utc) - last > dt.timedelta(hours=max_age_hours)
 
 
-def mark_interrupted():
+STALE_MINUTES = 15          # a 'running' sync older than this was cut off (restart, serverless timeout)
+
+
+def _stale_cutoff():
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=STALE_MINUTES)).isoformat(timespec="seconds")
+
+
+def mark_interrupted(only_stale=True):
+    """Close syncs that never finished. At a Docker start every running one is dead; elsewhere only stale ones."""
+    sql = "UPDATE sync_log SET status='error', message='Interrupted (app restarted or timed out)', finished_at=? " \
+          "WHERE status='running'"
+    params = [now_iso()]
+    if only_stale:
+        sql += " AND started_at < ?"
+        params.append(_stale_cutoff())
     with db.session() as con:
-        con.execute("UPDATE sync_log SET status='error', message='Interrupted (app restarted)', finished_at=? "
-                    "WHERE status='running'", (now_iso(),))
+        con.execute(sql, params)
 
 
 def is_running():
-    return _lock.locked()
+    """True while a sync runs here or in any other instance sharing the database."""
+    if _lock.locked():
+        return True
+    with db.session() as con:
+        r = con.execute("SELECT 1 FROM sync_log WHERE status='running' AND started_at >= ? LIMIT 1",
+                        (_stale_cutoff(),)).fetchone()
+    return bool(r)
 
 
 def _prev_card_sigs(raw):
@@ -475,12 +494,23 @@ def run_sync(trigger="manual", force=False):
     """force=True skips the 'refusing to wipe half the data' guard (used after a deliberate settings change)."""
     if not _lock.acquire(blocking=False):
         return {"status": "busy", "message": "A sync is already running"}
+    try:
+        mark_interrupted(only_stale=True)
+        with db.session() as con:
+            busy = con.execute("SELECT 1 FROM sync_log WHERE status='running' AND started_at >= ? LIMIT 1",
+                               (_stale_cutoff(),)).fetchone()
+            if busy:
+                _lock.release()
+                return {"status": "busy", "message": "A sync is already running"}
+            sync_id = con.execute("INSERT INTO sync_log(trigger, started_at, status) VALUES (?,?,?)",
+                                  (trigger, now_iso(), "running")).lastrowid
+            con.execute("DELETE FROM sync_log WHERE id NOT IN (SELECT id FROM sync_log ORDER BY id DESC LIMIT 300)")
+    except Exception:
+        if _lock.locked():
+            _lock.release()
+        raise
     cfg = settings.get()
     enabled = [s for s in cfg["sources"] if s.get("enabled")]
-    with db.session() as con:
-        sync_id = con.execute("INSERT INTO sync_log(trigger, started_at, status) VALUES (?,?,?)",
-                              (trigger, now_iso(), "running")).lastrowid
-        con.execute("DELETE FROM sync_log WHERE id NOT IN (SELECT id FROM sync_log ORDER BY id DESC LIMIT 300)")
     try:
         if not enabled:
             raise sources.SourceError("No data source is turned on. Add or enable one in Settings.")
